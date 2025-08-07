@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Slices</title>
+
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Open+Sans:ital,wght@0,300..800;1,300..800&family=Source+Code+Pro:ital,wght@0,200..900;1,200..900&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- Styles -->
+    <link rel="stylesheet" href="/assets/css/main.css" />
+    <link rel="stylesheet" href="/assets/css/syntax.css" />
+
+    
+  </head>
+
+  <body>
+    <div id="content">
+      <header>
+        <nav>
+          <a href="/">
+            <img
+              id="sonobe"
+              src="/assets/images/sonobe.svg"
+              alt="A sonobe module"
+            />
+          </a>
+
+          <a href="/about">About</a>
+        </nav>
+      </header>
+
+      <main><h1>Slices</h1>
+
+<p><em>Slices</em> are a ubiquitous feature
+in newer programming languages
+like Go, Rust, and Zig.
+But until rather recently
+I found them mysterious.
+They seemed to be a solution
+to a problem that I’d never before considered.
+Yet they’re important enough
+to be “baked”
+into the languages mentioned above,
+with their own special syntax and support.
+What exactly are they,
+and what are they good for?</p>
+
+<p>Here’s how the canonical introductions
+to Go and Rust describe them:</p>
+
+<blockquote>
+  <p>An array has a fixed size.
+A slice, on the other hand,
+is a dynamically-sized,
+flexible view
+into the elements of an array.
+In practice,
+slices are much more common than arrays. <br />
+- <em>A Tour of Go</em></p>
+</blockquote>
+
+<blockquote>
+  <p><em>Slices</em> let you reference
+a contiguous sequence of elements
+in a collection
+rather than the whole collection.
+A slice is a kind of reference,
+so it does not have ownership. <br />
+- <em>The Rust Programming Language</em></p>
+</blockquote>
+
+<p>Let’s have a go at modeling this in C:</p>
+
+<div class="language-c highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="cm">/*
+ * A "view" into a string. ptr points to the first byte of the
+ * string, and len is the total number of bytes.
+ */</span>
+<span class="k">struct</span> <span class="n">string_slice</span> <span class="p">{</span>
+        <span class="kt">char</span> <span class="o">*</span><span class="n">ptr</span><span class="p">;</span>
+        <span class="kt">size_t</span> <span class="n">len</span><span class="p">;</span>
+<span class="p">};</span>
+</code></pre></div></div>
+
+<p>Suppose the string “Hello, world”
+lives somewhere in memory.
+We can construct a <em>slice</em>
+of the substring <code class="language-plaintext highlighter-rouge">"world"</code> like so:</p>
+
+<div class="language-c highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="kt">char</span> <span class="o">*</span><span class="n">str</span> <span class="o">=</span> <span class="s">"Hello, world"</span><span class="p">;</span>
+<span class="k">struct</span> <span class="n">string_slice</span> <span class="n">world_slice</span> <span class="o">=</span> <span class="p">{</span>
+        <span class="p">.</span><span class="n">ptr</span> <span class="o">=</span> <span class="n">str</span> <span class="o">+</span> <span class="mi">7</span><span class="p">,</span>
+        <span class="p">.</span><span class="n">len</span> <span class="o">=</span> <span class="mi">5</span>
+<span class="p">};</span>
+</code></pre></div></div>
+
+<p>Here’s what’s going on:</p>
+
+<div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>  0   1   2   3   4   5   6   7
++---+---+---+---+---+---+---+---+---+---+---+---+
+| H | e | l | l | o | , |   | w | o | r | l | d |
++---+---+---+---+---+---+---+---+---+---+---+---+
+  ^                           ^
+  |                           |
+ str                   world_slice.ptr = str + 7
+
+                            [=== === === === ===]
+							  1   2   3   4   5
+                             world_slice.len = 5
+</code></pre></div></div>
+
+<p>What can we do with slices?
+We can print them:</p>
+
+<div class="language-c highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="kt">void</span> <span class="nf">string_slice_debug</span><span class="p">(</span><span class="k">struct</span> <span class="n">string_slice</span> <span class="n">slice</span><span class="p">)</span> <span class="p">{</span>
+        <span class="n">putchar</span><span class="p">(</span><span class="sc">'"'</span><span class="p">);</span>
+        <span class="k">for</span> <span class="p">(</span><span class="kt">int</span> <span class="n">i</span> <span class="o">=</span> <span class="mi">0</span><span class="p">;</span> <span class="n">i</span> <span class="o">&lt;</span> <span class="n">slice</span><span class="p">.</span><span class="n">len</span><span class="p">;</span> <span class="n">i</span> <span class="o">+=</span> <span class="mi">1</span><span class="p">)</span> <span class="p">{</span>
+                <span class="n">putchar</span><span class="p">(</span><span class="o">*</span><span class="p">(</span><span class="n">slice</span><span class="p">.</span><span class="n">ptr</span> <span class="o">+</span> <span class="n">i</span><span class="p">));</span>
+        <span class="p">}</span>
+        <span class="n">putchar</span><span class="p">(</span><span class="sc">'"'</span><span class="p">);</span>
+<span class="p">}</span>
+<span class="c1">// string_slice_debug(world_slice)</span>
+<span class="c1">// =&gt;</span>
+<span class="c1">// "world"</span>
+</code></pre></div></div>
+
+<p>compare them:</p>
+
+<div class="language-c highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="n">bool</span> <span class="nf">string_slice_eq</span><span class="p">(</span><span class="k">struct</span> <span class="n">string_slice</span> <span class="n">s1</span><span class="p">,</span> <span class="k">struct</span> <span class="n">string_slice</span> <span class="n">s2</span><span class="p">)</span> <span class="p">{</span>
+        <span class="k">if</span> <span class="p">(</span><span class="n">s1</span><span class="p">.</span><span class="n">len</span> <span class="o">!=</span> <span class="n">s2</span><span class="p">.</span><span class="n">len</span><span class="p">)</span> <span class="p">{</span>
+                <span class="k">return</span> <span class="nb">false</span><span class="p">;</span>
+        <span class="p">}</span>
+        <span class="k">for</span> <span class="p">(</span><span class="kt">int</span> <span class="n">i</span> <span class="o">=</span> <span class="mi">0</span><span class="p">;</span> <span class="n">i</span> <span class="o">&lt;</span> <span class="n">s1</span><span class="p">.</span><span class="n">len</span><span class="p">;</span> <span class="n">i</span> <span class="o">+=</span> <span class="mi">1</span><span class="p">)</span> <span class="p">{</span>
+                <span class="k">if</span> <span class="p">(</span><span class="o">*</span><span class="p">(</span><span class="n">s1</span><span class="p">.</span><span class="n">ptr</span> <span class="o">+</span> <span class="n">i</span><span class="p">)</span> <span class="o">!=</span> <span class="o">*</span><span class="p">(</span><span class="n">s2</span><span class="p">.</span><span class="n">ptr</span> <span class="o">+</span> <span class="n">i</span><span class="p">))</span> <span class="p">{</span>
+                        <span class="k">return</span> <span class="nb">false</span><span class="p">;</span>
+                <span class="p">}</span>
+        <span class="p">}</span>
+        <span class="k">return</span> <span class="nb">true</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre></div></div>
+
+<p>order them,
+<em>re-slice</em> them,
+and so much more.
+And the beautiful thing
+is that none of this
+requires allocating any additional memory
+for the substrings we’re interested in.</p>
+
+<p>Actually, that’s not quite true.
+After all, we need to store the <code class="language-plaintext highlighter-rouge">struct string_slice</code>s <em>somewhere</em>.
+The difference
+is that a <code class="language-plaintext highlighter-rouge">struct string_slice</code>
+takes 16 bytes to store,
+<em>regardless of the length
+of the substring being sliced</em>.</p>
+
+<p>Because of this,
+you’ll often hear it said
+that slices have “value semantics”:
+they have a fixed size,
+are typically immutable,
+are cheap to copy,
+and therefore behave more like integers and booleans
+than complex data structures such as Rust’s <code class="language-plaintext highlighter-rouge">Vec</code>.</p>
+
+<h2 id="example-splitting-a-string">Example: Splitting a String</h2>
+
+<p>To illustrate just how useful these string slices are,
+let’s write a program that splits its input string
+on some separator character,
+allowing us to iterate
+over the resulting substrings.
+Using our shiny <code class="language-plaintext highlighter-rouge">struct string_slice</code> type,
+we can do so
+<strong>without allocating on the heap at all</strong>.</p>
+
+<p>Here’s the idea:
+the function <code class="language-plaintext highlighter-rouge">split_string</code>
+doesn’t return an array of strings
+or anything of the sort;
+instead it returns a structure
+that maintains some “iterator state”.
+In particular, it stores:</p>
+
+<ul>
+  <li>A pointer into the string being “split”;</li>
+  <li>The character to split on;</li>
+  <li>A boolean indicating whether we’ve reached the end of the string.</li>
+</ul>
+
+<div class="language-c highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="k">struct</span> <span class="n">split_iter</span> <span class="p">{</span>
+        <span class="kt">char</span> <span class="o">*</span><span class="n">ptr</span><span class="p">;</span>
+        <span class="kt">char</span> <span class="n">split_char</span><span class="p">;</span>
+        <span class="n">bool</span> <span class="n">done</span><span class="p">;</span>
+<span class="p">};</span>
+
+<span class="cm">/*
+ * Split string on all occurrences of split_char. Returns an
+ * "iterator" that yields string slices.
+ */</span>
+<span class="k">struct</span> <span class="n">split_iter</span> <span class="nf">split_string</span><span class="p">(</span><span class="kt">char</span> <span class="o">*</span><span class="n">string</span><span class="p">,</span> <span class="kt">char</span> <span class="n">split_char</span><span class="p">)</span> <span class="p">{</span>
+        <span class="k">struct</span> <span class="n">split_iter</span> <span class="n">iter</span> <span class="o">=</span> <span class="p">{</span>
+                <span class="p">.</span><span class="n">ptr</span> <span class="o">=</span> <span class="n">string</span><span class="p">,</span>
+                <span class="p">.</span><span class="n">split_char</span> <span class="o">=</span> <span class="n">split_char</span><span class="p">,</span>
+                <span class="p">.</span><span class="n">done</span> <span class="o">=</span> <span class="nb">false</span><span class="p">,</span>
+        <span class="p">};</span>
+        <span class="k">return</span> <span class="n">iter</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre></div></div>
+
+<p>To actually get at the resulting substrings,
+we’ll write a <code class="language-plaintext highlighter-rouge">split_iter_next</code> function
+that returns either the next string slice,
+or a value indicating that we’re done.
+Specifically, it returns a <code class="language-plaintext highlighter-rouge">struct string_slice_option</code>
+(which mimics Rust’s <code class="language-plaintext highlighter-rouge">Option&lt;&amp;str&gt;</code>):</p>
+
+<div class="language-c highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="k">enum</span> <span class="n">option_kind</span> <span class="p">{</span>
+        <span class="n">OPTION_NONE</span><span class="p">,</span>
+        <span class="n">OPTION_SOME</span><span class="p">,</span>
+<span class="p">};</span>
+
+<span class="k">struct</span> <span class="n">string_slice_option</span> <span class="p">{</span>
+        <span class="k">enum</span> <span class="n">option_kind</span> <span class="n">kind</span><span class="p">;</span>
+        <span class="k">struct</span> <span class="n">string_slice</span> <span class="n">slice</span><span class="p">;</span>
+<span class="p">};</span>
+</code></pre></div></div>
+
+<p>The real work
+is accomplished by <code class="language-plaintext highlighter-rouge">split_iter_next</code>.
+This function scans the string,
+starting at the <code class="language-plaintext highlighter-rouge">struct split_iter</code>’s <code class="language-plaintext highlighter-rouge">ptr</code>,
+and stopping when it encounters
+either the <code class="language-plaintext highlighter-rouge">split_char</code>
+or the end of the string.
+It then constructs a slice
+to return to the caller,
+and updates
+the iterator’s internal state appropriately.</p>
+
+<div class="language-c highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="k">struct</span> <span class="n">string_slice_option</span> <span class="nf">split_iter_next</span><span class="p">(</span><span class="k">struct</span> <span class="n">split_iter</span> <span class="o">*</span><span class="n">iter</span><span class="p">)</span> <span class="p">{</span>
+        <span class="k">struct</span> <span class="n">string_slice_option</span> <span class="n">option</span><span class="p">;</span>
+        <span class="k">if</span> <span class="p">(</span><span class="n">iter</span><span class="o">-&gt;</span><span class="n">done</span><span class="p">)</span> <span class="p">{</span>
+                <span class="n">option</span><span class="p">.</span><span class="n">kind</span> <span class="o">=</span> <span class="n">OPTION_NONE</span><span class="p">;</span>
+                <span class="k">return</span> <span class="n">option</span><span class="p">;</span>
+        <span class="p">}</span>
+
+		<span class="c1">// Advance the end pointer until we reach the end of</span>
+		<span class="c1">// the string or the split character.</span>
+        <span class="kt">char</span> <span class="o">*</span><span class="n">end_ptr</span> <span class="o">=</span> <span class="n">iter</span><span class="o">-&gt;</span><span class="n">ptr</span><span class="p">;</span>
+        <span class="k">while</span> <span class="p">(</span><span class="o">*</span><span class="n">end_ptr</span> <span class="o">!=</span> <span class="mi">0</span> <span class="o">&amp;&amp;</span> <span class="o">*</span><span class="n">end_ptr</span> <span class="o">!=</span> <span class="n">iter</span><span class="o">-&gt;</span><span class="n">split_char</span><span class="p">)</span> <span class="p">{</span>
+                <span class="n">end_ptr</span> <span class="o">+=</span> <span class="mi">1</span><span class="p">;</span>
+        <span class="p">}</span>
+
+        <span class="k">struct</span> <span class="n">string_slice</span> <span class="n">slice</span> <span class="o">=</span> <span class="p">{</span>
+                <span class="p">.</span><span class="n">ptr</span> <span class="o">=</span> <span class="n">iter</span><span class="o">-&gt;</span><span class="n">ptr</span><span class="p">,</span>
+                <span class="p">.</span><span class="n">len</span> <span class="o">=</span> <span class="n">end_ptr</span> <span class="o">-</span> <span class="n">iter</span><span class="o">-&gt;</span><span class="n">ptr</span><span class="p">,</span>
+        <span class="p">};</span>
+
+		<span class="c1">// Update the iterator's pointer and done state.</span>
+        <span class="k">if</span> <span class="p">(</span><span class="o">*</span><span class="n">end_ptr</span> <span class="o">==</span> <span class="mi">0</span><span class="p">)</span> <span class="p">{</span>
+                <span class="n">iter</span><span class="o">-&gt;</span><span class="n">ptr</span> <span class="o">=</span> <span class="n">end_ptr</span><span class="p">;</span>
+                <span class="n">iter</span><span class="o">-&gt;</span><span class="n">done</span> <span class="o">=</span> <span class="nb">true</span><span class="p">;</span>
+        <span class="p">}</span> <span class="k">else</span> <span class="p">{</span>
+                <span class="n">iter</span><span class="o">-&gt;</span><span class="n">ptr</span> <span class="o">=</span> <span class="n">end_ptr</span> <span class="o">+</span> <span class="mi">1</span><span class="p">;</span>
+        <span class="p">}</span>
+
+        <span class="n">option</span><span class="p">.</span><span class="n">kind</span> <span class="o">=</span> <span class="n">OPTION_SOME</span><span class="p">;</span>
+        <span class="n">option</span><span class="p">.</span><span class="n">slice</span> <span class="o">=</span> <span class="n">slice</span><span class="p">;</span>
+
+        <span class="k">return</span> <span class="n">option</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre></div></div>
+
+<p>Here it is in action:</p>
+
+<div class="language-c highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="kt">char</span> <span class="o">*</span><span class="n">str</span> <span class="o">=</span> <span class="s">"foo bar baz quux"</span><span class="p">;</span>
+<span class="k">struct</span> <span class="n">split_iter</span> <span class="n">iter</span> <span class="o">=</span> <span class="n">split_string</span><span class="p">(</span><span class="n">str</span><span class="p">,</span> <span class="sc">' '</span><span class="p">);</span>
+<span class="k">while</span> <span class="p">(</span><span class="mi">1</span><span class="p">)</span> <span class="p">{</span>
+        <span class="k">struct</span> <span class="n">string_slice_option</span> <span class="n">next</span> <span class="o">=</span> <span class="n">split_iter_next</span><span class="p">(</span><span class="o">&amp;</span><span class="n">iter</span><span class="p">);</span>
+        <span class="k">if</span> <span class="p">(</span><span class="n">next</span><span class="p">.</span><span class="n">kind</span> <span class="o">==</span> <span class="n">OPTION_SOME</span><span class="p">)</span> <span class="p">{</span>
+                <span class="n">string_slice_debug</span><span class="p">(</span><span class="n">next</span><span class="p">.</span><span class="n">slice</span><span class="p">);</span>
+                <span class="n">printf</span><span class="p">(</span><span class="s">"</span><span class="se">\n</span><span class="s">"</span><span class="p">);</span>
+        <span class="p">}</span> <span class="k">else</span> <span class="p">{</span>
+                <span class="k">break</span><span class="p">;</span>
+        <span class="p">}</span>
+<span class="p">}</span>
+<span class="c1">// =&gt;</span>
+<span class="c1">// "foo"</span>
+<span class="c1">// "bar"</span>
+<span class="c1">// "baz"</span>
+<span class="c1">// "quux"</span>
+</code></pre></div></div>
+
+<p>Beautiful!
+We could continue the exercise,
+writing similar “adapters”
+to map over the slices,
+filter the results,
+drop or take some,
+accumulate a value,
+or collect them into some data structure.</p>
+
+<p>But event this simple exercise
+helped me understand
+and better appreciate
+the following roughly equivalent Rust code:</p>
+
+<div class="language-rust highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="k">let</span> <span class="nb">str</span> <span class="o">=</span> <span class="s">"foo bar baz quux"</span><span class="p">;</span>
+<span class="k">let</span> <span class="k">mut</span> <span class="n">iter</span> <span class="o">=</span> <span class="nb">str</span><span class="nf">.split</span><span class="p">(</span><span class="sc">' '</span><span class="p">);</span>
+<span class="k">while</span> <span class="k">let</span> <span class="nf">Some</span><span class="p">(</span><span class="n">part</span><span class="p">)</span> <span class="o">=</span> <span class="n">iter</span><span class="nf">.next</span><span class="p">()</span> <span class="p">{</span>
+    <span class="nd">println!</span><span class="p">(</span><span class="s">"{:?}"</span><span class="p">,</span> <span class="n">part</span><span class="p">);</span>
+<span class="p">}</span>
+</code></pre></div></div>
+
+<p>Speaking of Rust…</p>
+
+<h2 id="bonus-lifetimes-and-ownership">Bonus: Lifetimes and Ownership</h2>
+
+<p>As the Rust Book points out above,
+<em>a slice is a kind of reference</em>.
+It only makes sense
+in the context
+of the region of memory
+that it refers to.
+There are two potential pitfalls here:</p>
+
+<ul>
+  <li>The memory that a slice refers to might <em>change</em>;</li>
+  <li>The memory that a slice refers to might be deallocated.</li>
+</ul>
+
+<p>Here’s a C program illustrating the first pitfall:</p>
+
+<div class="language-c highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="kt">char</span> <span class="n">str</span><span class="p">[</span><span class="mi">12</span><span class="p">]</span> <span class="o">=</span> <span class="s">"first second"</span><span class="p">;</span>
+<span class="c1">// Split the string.</span>
+<span class="k">struct</span> <span class="n">split_iter</span> <span class="n">iter</span> <span class="o">=</span> <span class="n">split_string</span><span class="p">(</span><span class="n">str</span><span class="p">,</span> <span class="sc">' '</span><span class="p">);</span>
+<span class="c1">// Mutate the underlying memory.</span>
+<span class="n">str</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">=</span> <span class="sc">'F'</span><span class="p">;</span>
+<span class="n">string_slice_debug</span><span class="p">(</span><span class="n">split_iter_next</span><span class="p">(</span><span class="o">&amp;</span><span class="n">iter</span><span class="p">).</span><span class="n">slice</span><span class="p">);</span>
+<span class="c1">// =&gt;</span>
+<span class="c1">// "First"</span>
+<span class="c1">//  ^ Not what we expected!</span>
+</code></pre></div></div>
+
+<p>We expected to see <code class="language-plaintext highlighter-rouge">"first"</code>
+but instead got <code class="language-plaintext highlighter-rouge">"First"</code>
+because the original string
+was mutated under our noses.</p>
+
+<p>Rust’s <em>ownership</em> system prevents this.
+For example, this won’t compile:</p>
+
+<div class="language-rust highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="k">let</span> <span class="k">mut</span> <span class="n">text</span> <span class="o">=</span> <span class="nn">String</span><span class="p">::</span><span class="nf">from</span><span class="p">(</span><span class="s">"first second"</span><span class="p">);</span>
+<span class="k">let</span> <span class="k">mut</span> <span class="n">iter</span> <span class="o">=</span> <span class="n">text</span><span class="nf">.split</span><span class="p">(</span><span class="sc">' '</span><span class="p">);</span>
+<span class="k">unsafe</span> <span class="p">{</span>
+    <span class="n">text</span><span class="nf">.as_bytes_mut</span><span class="p">()[</span><span class="mi">0</span><span class="p">]</span> <span class="o">=</span> <span class="sc">b'F'</span><span class="p">;</span>
+<span class="p">}</span>
+<span class="nd">println!</span><span class="p">(</span><span class="s">"{:?}"</span><span class="p">,</span> <span class="n">iter</span><span class="nf">.next</span><span class="p">());</span>
+<span class="c1">// =&gt;</span>
+<span class="c1">// error: cannot borrow `text` as mutable because it is also borrowed as immutable</span>
+</code></pre></div></div>
+
+<p>Where does the immutable borrow of <code class="language-plaintext highlighter-rouge">text</code> occur?
+In the return value of <code class="language-plaintext highlighter-rouge">split</code>, actually.
+As in our example,
+this function returns a structure
+that hangs onto a pointer
+to (somewhere in) the underlying text.</p>
+
+<p>Here’s the second pitfall in action:</p>
+
+<div class="language-c highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="k">struct</span> <span class="n">split_iter</span> <span class="nf">return_from_fn</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span> <span class="p">{</span>
+        <span class="kt">char</span> <span class="n">buffer</span><span class="p">[</span><span class="mi">10</span><span class="p">];</span>
+        <span class="n">printf</span><span class="p">(</span><span class="s">"Enter up to 10 characters:</span><span class="se">\n</span><span class="s">"</span><span class="p">);</span>
+        <span class="n">fgets</span><span class="p">(</span><span class="n">buffer</span><span class="p">,</span> <span class="k">sizeof</span><span class="p">(</span><span class="n">buffer</span><span class="p">),</span> <span class="n">stdin</span><span class="p">);</span>
+        <span class="k">return</span> <span class="n">split_string</span><span class="p">(</span><span class="n">buffer</span><span class="p">,</span> <span class="sc">' '</span><span class="p">);</span>
+<span class="p">}</span>
+
+<span class="kt">int</span> <span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span> <span class="p">{</span>
+        <span class="k">struct</span> <span class="n">split_iter</span> <span class="n">iter</span> <span class="o">=</span> <span class="n">return_from_fn</span><span class="p">();</span>
+        <span class="n">string_slice_debug</span><span class="p">(</span><span class="n">split_iter_next</span><span class="p">(</span><span class="o">&amp;</span><span class="n">iter</span><span class="p">).</span><span class="n">slice</span><span class="p">);</span>
+<span class="p">}</span>
+<span class="c1">// =&gt;</span>
+<span class="c1">// Enter up to 10 characters:</span>
+<span class="c1">// foo bar</span>
+<span class="c1">// "" &lt;- nothing</span>
+</code></pre></div></div>
+
+<p>In this case,
+the character buffer <code class="language-plaintext highlighter-rouge">buffer</code>
+is allocated in the stack frame
+of <code class="language-plaintext highlighter-rouge">return_from_fn</code>.
+Because that stack frame
+is cleaned up when the function returns,
+the pointer held by <code class="language-plaintext highlighter-rouge">iter</code>
+is no longer meaningful.</p>
+
+<p>Once again,
+Rust prevents this kind of mistake:</p>
+
+<div class="language-rust highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="k">use</span> <span class="nn">std</span><span class="p">::</span><span class="nn">io</span><span class="p">::{</span><span class="k">self</span><span class="p">,</span> <span class="n">BufRead</span><span class="p">};</span>
+
+<span class="k">fn</span> <span class="n">return_slice</span><span class="o">&lt;</span><span class="nv">'a</span><span class="o">&gt;</span><span class="p">()</span> <span class="k">-&gt;</span> <span class="o">&amp;</span><span class="nv">'a</span> <span class="nb">str</span> <span class="p">{</span>
+    <span class="k">let</span> <span class="n">stdin</span> <span class="o">=</span> <span class="nn">io</span><span class="p">::</span><span class="nf">stdin</span><span class="p">();</span>
+    <span class="k">let</span> <span class="k">mut</span> <span class="n">line</span> <span class="o">=</span> <span class="nn">String</span><span class="p">::</span><span class="nf">new</span><span class="p">();</span>
+	<span class="c1">//             ^^^^^^^^^^^ Slightly different from our C example</span>
+	<span class="c1">// since line is heap-allocated. But it's nonetheless deallocated</span>
+	<span class="c1">// when the function returns.</span>
+    <span class="n">stdin</span>
+        <span class="nf">.lock</span><span class="p">()</span>
+        <span class="nf">.read_line</span><span class="p">(</span><span class="o">&amp;</span><span class="k">mut</span> <span class="n">line</span><span class="p">)</span>
+        <span class="nf">.expect</span><span class="p">(</span><span class="s">"failed to read line"</span><span class="p">);</span>
+    <span class="k">return</span> <span class="o">&amp;</span><span class="n">line</span><span class="p">;</span>
+	<span class="c1">//     ^^^^^ Rust catches this: the data this refers to gets</span>
+	<span class="c1">// deallocated when this function returns.</span>
+<span class="p">}</span>
+
+<span class="k">fn</span> <span class="nf">main</span><span class="p">()</span> <span class="p">{</span>
+    <span class="k">let</span> <span class="n">_slice</span> <span class="o">=</span> <span class="nf">return_slice</span><span class="p">();</span>
+<span class="p">}</span>
+<span class="c1">// error: cannot return reference to local variable `line`</span>
+</code></pre></div></div>
+
+<p>As anyone who’s test-driven the language knows,
+<code class="language-plaintext highlighter-rouge">rustc</code> is a stern master.
+Hopefully these examples show
+that it has ample reason for being so.</p>
+
+<h2 id="other-applications">Other Applications</h2>
+
+<p>Slices aren’t limited to strings.
+Nor is this idea
+of constructing a “view” of an object
+limited to slices and arrays.
+For example,
+the Python package <code class="language-plaintext highlighter-rouge">numpy</code>
+represents its n-dimensional arrays
+as special “views” of underlying buffers.</p>
+
+<h2 id="additional-example">Additional Example</h2>
+
+<p>As a fun exercise
+I decided to try my hand
+at transcribing this Rust program to C:</p>
+
+<div class="language-rust highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="k">fn</span> <span class="nf">main</span><span class="p">()</span> <span class="p">{</span>
+    <span class="k">let</span> <span class="n">xs</span><span class="p">:</span> <span class="p">[</span><span class="nb">i32</span><span class="p">;</span> <span class="mi">12</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">6</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">6</span><span class="p">];</span>
+
+    <span class="k">for</span> <span class="n">sum</span> <span class="k">in</span> <span class="n">xs</span><span class="nf">.windows</span><span class="p">(</span><span class="mi">3</span><span class="p">)</span><span class="nf">.map</span><span class="p">(|</span><span class="n">part</span><span class="p">|</span> <span class="n">part</span><span class="nf">.iter</span><span class="p">()</span><span class="py">.sum</span><span class="p">::</span><span class="o">&lt;</span><span class="nb">i32</span><span class="o">&gt;</span><span class="p">())</span> <span class="p">{</span>
+        <span class="nd">println!</span><span class="p">(</span><span class="s">"{}"</span><span class="p">,</span> <span class="n">sum</span><span class="p">);</span>
+    <span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div></div>
+
+<p>Here’s what I ended up with:</p>
+
+<div class="language-c highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="cp">#include</span> <span class="cpf">&lt;stdio.h&gt;</span><span class="cp">
+</span>
+<span class="k">struct</span> <span class="n">int_slice</span> <span class="p">{</span>
+        <span class="kt">int</span> <span class="o">*</span><span class="n">ptr</span><span class="p">;</span>
+        <span class="kt">size_t</span> <span class="n">len</span><span class="p">;</span>
+<span class="p">};</span>
+
+<span class="kt">void</span> <span class="nf">int_slice_debug</span><span class="p">(</span><span class="k">struct</span> <span class="n">int_slice</span> <span class="n">slice</span><span class="p">)</span> <span class="p">{</span>
+        <span class="n">printf</span><span class="p">(</span><span class="s">"{ "</span><span class="p">);</span>
+        <span class="k">for</span> <span class="p">(</span><span class="kt">int</span> <span class="n">i</span> <span class="o">=</span> <span class="mi">0</span><span class="p">;</span> <span class="n">i</span> <span class="o">&lt;</span> <span class="n">slice</span><span class="p">.</span><span class="n">len</span><span class="p">;</span> <span class="n">i</span> <span class="o">+=</span> <span class="mi">1</span><span class="p">)</span> <span class="p">{</span>
+                <span class="n">printf</span><span class="p">(</span><span class="s">"%d, "</span><span class="p">,</span> <span class="o">*</span><span class="p">(</span><span class="n">slice</span><span class="p">.</span><span class="n">ptr</span> <span class="o">+</span> <span class="n">i</span><span class="p">));</span>
+        <span class="p">}</span>
+        <span class="n">printf</span><span class="p">(</span><span class="s">"}"</span><span class="p">);</span>
+<span class="p">}</span>
+
+<span class="k">struct</span> <span class="n">window_iter</span> <span class="p">{</span>
+        <span class="k">struct</span> <span class="n">int_slice</span> <span class="n">slice</span><span class="p">;</span>
+        <span class="kt">size_t</span> <span class="n">pos</span><span class="p">;</span>
+        <span class="kt">size_t</span> <span class="n">win_size</span><span class="p">;</span>
+<span class="p">};</span>
+
+<span class="k">struct</span> <span class="n">window_iter</span> <span class="nf">window</span><span class="p">(</span><span class="k">struct</span> <span class="n">int_slice</span> <span class="n">slice</span><span class="p">,</span> <span class="kt">size_t</span> <span class="n">win_size</span><span class="p">)</span> <span class="p">{</span>
+        <span class="k">struct</span> <span class="n">window_iter</span> <span class="n">iter</span> <span class="o">=</span> <span class="p">{</span>
+                <span class="p">.</span><span class="n">slice</span> <span class="o">=</span> <span class="n">slice</span><span class="p">,</span>
+                <span class="p">.</span><span class="n">pos</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span>
+                <span class="p">.</span><span class="n">win_size</span> <span class="o">=</span> <span class="n">win_size</span><span class="p">,</span>
+        <span class="p">};</span>
+        <span class="k">return</span> <span class="n">iter</span><span class="p">;</span>
+<span class="p">}</span>
+
+<span class="k">enum</span> <span class="n">option_kind</span> <span class="p">{</span>
+        <span class="n">OPTION_NONE</span><span class="p">,</span>
+        <span class="n">OPTION_SOME</span><span class="p">,</span>
+<span class="p">};</span>
+
+<span class="k">struct</span> <span class="n">window_iter_option</span> <span class="p">{</span>
+        <span class="k">enum</span> <span class="n">option_kind</span> <span class="n">kind</span><span class="p">;</span>
+        <span class="k">struct</span> <span class="n">int_slice</span> <span class="n">slice</span><span class="p">;</span>
+<span class="p">};</span>
+
+<span class="k">struct</span> <span class="n">window_iter_option</span> <span class="nf">window_iter_next</span><span class="p">(</span><span class="k">struct</span> <span class="n">window_iter</span> <span class="o">*</span><span class="n">iter</span><span class="p">)</span> <span class="p">{</span>
+        <span class="k">struct</span> <span class="n">window_iter_option</span> <span class="n">option</span><span class="p">;</span>
+        <span class="k">if</span> <span class="p">(</span><span class="n">iter</span><span class="o">-&gt;</span><span class="n">pos</span> <span class="o">&gt;</span> <span class="n">iter</span><span class="o">-&gt;</span><span class="n">slice</span><span class="p">.</span><span class="n">len</span> <span class="o">-</span> <span class="n">iter</span><span class="o">-&gt;</span><span class="n">win_size</span><span class="p">)</span> <span class="p">{</span>
+                <span class="n">option</span><span class="p">.</span><span class="n">kind</span> <span class="o">=</span> <span class="n">OPTION_NONE</span><span class="p">;</span>
+                <span class="k">return</span> <span class="n">option</span><span class="p">;</span>
+        <span class="p">}</span>
+
+        <span class="k">struct</span> <span class="n">int_slice</span> <span class="n">slice</span> <span class="o">=</span> <span class="p">{</span>
+                <span class="p">.</span><span class="n">ptr</span> <span class="o">=</span> <span class="n">iter</span><span class="o">-&gt;</span><span class="n">slice</span><span class="p">.</span><span class="n">ptr</span> <span class="o">+</span> <span class="n">iter</span><span class="o">-&gt;</span><span class="n">pos</span><span class="p">,</span>
+                <span class="p">.</span><span class="n">len</span> <span class="o">=</span> <span class="n">iter</span><span class="o">-&gt;</span><span class="n">win_size</span><span class="p">,</span>
+        <span class="p">};</span>
+        <span class="n">iter</span><span class="o">-&gt;</span><span class="n">pos</span> <span class="o">+=</span> <span class="mi">1</span><span class="p">;</span>
+
+        <span class="n">option</span><span class="p">.</span><span class="n">kind</span> <span class="o">=</span> <span class="n">OPTION_SOME</span><span class="p">;</span>
+        <span class="n">option</span><span class="p">.</span><span class="n">slice</span> <span class="o">=</span> <span class="n">slice</span><span class="p">;</span>
+        <span class="k">return</span> <span class="n">option</span><span class="p">;</span>
+<span class="p">}</span>
+
+<span class="k">struct</span> <span class="n">window_iter_sum_iter</span> <span class="p">{</span>
+        <span class="k">struct</span> <span class="n">window_iter</span> <span class="n">iter</span><span class="p">;</span>
+<span class="p">};</span>
+
+<span class="kt">int</span> <span class="nf">sum_slice</span><span class="p">(</span><span class="k">struct</span> <span class="n">int_slice</span> <span class="n">slice</span><span class="p">)</span> <span class="p">{</span>
+        <span class="kt">int</span> <span class="n">sum</span> <span class="o">=</span> <span class="mi">0</span><span class="p">;</span>
+        <span class="k">for</span> <span class="p">(</span><span class="kt">int</span> <span class="n">i</span> <span class="o">=</span> <span class="mi">0</span><span class="p">;</span> <span class="n">i</span> <span class="o">&lt;</span> <span class="n">slice</span><span class="p">.</span><span class="n">len</span><span class="p">;</span> <span class="n">i</span> <span class="o">+=</span> <span class="mi">1</span><span class="p">)</span> <span class="p">{</span>
+                <span class="n">sum</span> <span class="o">+=</span> <span class="o">*</span><span class="p">(</span><span class="n">slice</span><span class="p">.</span><span class="n">ptr</span> <span class="o">+</span> <span class="n">i</span><span class="p">);</span>
+        <span class="p">}</span>
+        <span class="k">return</span> <span class="n">sum</span><span class="p">;</span>
+<span class="p">}</span>
+
+<span class="k">struct</span> <span class="n">window_iter_sum_iter</span> <span class="nf">sum_windows</span><span class="p">(</span><span class="k">struct</span> <span class="n">window_iter</span> <span class="n">win_iter</span><span class="p">)</span> <span class="p">{</span>
+        <span class="k">struct</span> <span class="n">window_iter_sum_iter</span> <span class="n">iter</span> <span class="o">=</span> <span class="p">{</span>
+                <span class="p">.</span><span class="n">iter</span> <span class="o">=</span> <span class="n">win_iter</span><span class="p">,</span>
+        <span class="p">};</span>
+        <span class="k">return</span> <span class="n">iter</span><span class="p">;</span>
+<span class="p">}</span>
+
+<span class="k">struct</span> <span class="n">window_iter_sum_iter_option</span> <span class="p">{</span>
+        <span class="k">enum</span> <span class="n">option_kind</span> <span class="n">kind</span><span class="p">;</span>
+        <span class="kt">int</span> <span class="n">sum</span><span class="p">;</span>
+<span class="p">};</span>
+
+<span class="k">struct</span> <span class="n">window_iter_sum_iter_option</span> <span class="nf">window_iter_sum_iter_next</span><span class="p">(</span><span class="k">struct</span> <span class="n">window_iter_sum_iter</span> <span class="o">*</span><span class="n">iter</span><span class="p">)</span> <span class="p">{</span>
+        <span class="k">struct</span> <span class="n">window_iter_sum_iter_option</span> <span class="n">option</span><span class="p">;</span>
+        <span class="k">struct</span> <span class="n">window_iter_option</span> <span class="n">next</span> <span class="o">=</span> <span class="n">window_iter_next</span><span class="p">(</span><span class="o">&amp;</span><span class="p">(</span><span class="n">iter</span><span class="o">-&gt;</span><span class="n">iter</span><span class="p">));</span>
+        <span class="k">if</span> <span class="p">(</span><span class="n">next</span><span class="p">.</span><span class="n">kind</span> <span class="o">==</span> <span class="n">OPTION_NONE</span><span class="p">)</span> <span class="p">{</span>
+                <span class="n">option</span><span class="p">.</span><span class="n">kind</span> <span class="o">=</span> <span class="n">OPTION_NONE</span><span class="p">;</span>
+                <span class="k">return</span> <span class="n">option</span><span class="p">;</span>
+        <span class="p">}</span>
+
+        <span class="kt">int</span> <span class="n">sum</span> <span class="o">=</span> <span class="n">sum_slice</span><span class="p">(</span><span class="n">next</span><span class="p">.</span><span class="n">slice</span><span class="p">);</span>
+        <span class="n">option</span><span class="p">.</span><span class="n">kind</span> <span class="o">=</span> <span class="n">OPTION_SOME</span><span class="p">;</span>
+        <span class="n">option</span><span class="p">.</span><span class="n">sum</span> <span class="o">=</span> <span class="n">sum</span><span class="p">;</span>
+        <span class="k">return</span> <span class="n">option</span><span class="p">;</span>
+<span class="p">}</span>
+
+<span class="kt">int</span> <span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span> <span class="p">{</span>
+        <span class="c1">// An array of ints.</span>
+        <span class="kt">int</span> <span class="n">xs</span><span class="p">[]</span> <span class="o">=</span> <span class="p">{</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">6</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">6</span> <span class="p">};</span>
+        <span class="c1">// A SLICE viewing the entire xs array.</span>
+        <span class="k">struct</span> <span class="n">int_slice</span> <span class="n">xs_slice</span> <span class="o">=</span> <span class="p">{</span>
+                <span class="p">.</span><span class="n">ptr</span> <span class="o">=</span> <span class="n">xs</span><span class="p">,</span>
+                <span class="p">.</span><span class="n">len</span> <span class="o">=</span> <span class="mi">12</span><span class="p">,</span>
+        <span class="p">};</span>
+
+        <span class="c1">// Two "chained" iterators:</span>
+        <span class="c1">// - The first iterator yields slices produced by sliding a windows of</span>
+        <span class="c1">// length 3 over the input slice.</span>
+        <span class="c1">// - The second iterator yields the sum of each slice.</span>
+        <span class="k">struct</span> <span class="n">window_iter_sum_iter</span> <span class="n">iter</span> <span class="o">=</span> <span class="n">sum_windows</span><span class="p">(</span><span class="n">window</span><span class="p">(</span><span class="n">xs_slice</span><span class="p">,</span> <span class="mi">3</span><span class="p">));</span>
+        <span class="k">while</span> <span class="p">(</span><span class="mi">1</span><span class="p">)</span> <span class="p">{</span>
+                <span class="k">struct</span> <span class="n">window_iter_sum_iter_option</span> <span class="n">next</span> <span class="o">=</span> <span class="n">window_iter_sum_iter_next</span><span class="p">(</span><span class="o">&amp;</span><span class="n">iter</span><span class="p">);</span>
+                <span class="k">if</span> <span class="p">(</span><span class="n">next</span><span class="p">.</span><span class="n">kind</span> <span class="o">==</span> <span class="n">OPTION_SOME</span><span class="p">)</span> <span class="p">{</span>
+                        <span class="n">printf</span><span class="p">(</span><span class="s">"%d</span><span class="se">\n</span><span class="s">"</span><span class="p">,</span> <span class="n">next</span><span class="p">.</span><span class="n">sum</span><span class="p">);</span>
+                <span class="p">}</span> <span class="k">else</span> <span class="p">{</span>
+                        <span class="k">break</span><span class="p">;</span>
+                <span class="p">}</span>
+        <span class="p">}</span>
+
+        <span class="k">return</span> <span class="mi">0</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre></div></div>
+
+<p>My C transcription
+is significantly longer
+because methods like <code class="language-plaintext highlighter-rouge">windows</code> , <code class="language-plaintext highlighter-rouge">map</code>, and <code class="language-plaintext highlighter-rouge">sum</code>
+are already defined in the Rust language.
+But length aside,
+Rust is so much more ergonomic
+for writing programs in this style.</p>
+
+</main>
+
+      <footer></footer>
+    </div>
+  </body>
+</html>
